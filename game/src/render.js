@@ -3,7 +3,7 @@
 // (turkey, farmer, dog, oven, knife, corn), torchlight darkness, the HUD
 // bar and the title / caught / escaped screens.
 
-import { TILE, MAZE_COLS, MAZE_ROWS, HUD_H, VIEW_W, VIEW_H, PLAYER_RADIUS } from './config.js';
+import { TILE, MAZE_COLS, MAZE_ROWS, HUD_H, VIEW_W, VIEW_H, PLAYER_RADIUS, PLAYER_LIGHT_RADIUS } from './config.js';
 import { exitTileCenter } from './world.js';
 import { SCREEN_TITLE, SCREEN_PLAY, SCREEN_CAUGHT, SCREEN_ESCAPED, SCREEN_PAUSED } from './world.js';
 
@@ -125,27 +125,73 @@ export function createRenderer(canvas) {
     }
   }
 
+  // Reviser: the old wall drew the same three stalks on every tile, so
+  // the maze read as flat wallpaper — worse when the frame is shrunk to
+  // a contact sheet. Three seeded variants now break the repetition:
+  // tall stalks with a ripe golden cob, a dense young stand, and a dry
+  // patch with fallen leaves and a bare stalk. The base green also
+  // varies per tile so no two neighbours are the same shade.
   function drawCornWall(x, y, time) {
     const px = x * TILE;
     const py = HUD_H + y * TILE;
-    ctx.fillStyle = '#1d3312';
+    const h = hash2(x, y);
+    const variant = Math.floor(h * 3);
+    const bases = ['#1d3312', '#22401a', '#182c0f'];
+    ctx.fillStyle = bases[variant];
     ctx.fillRect(px, py, TILE, TILE);
     const sway = Math.sin(time * 1.4 + x * 0.7 + y) * 2;
-    for (let i = 0; i < 3; i += 1) {
-      const sx = px + 9 + i * 15 + sway * (i % 2 === 0 ? 1 : -1) * 0.5;
-      ctx.strokeStyle = i === 1 ? '#4d7a26' : '#3c6120';
+    const stalk = (sx, top, leaf, stem) => {
+      ctx.strokeStyle = stem;
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(sx, py + TILE);
-      ctx.quadraticCurveTo(sx + sway, py + 24, sx + sway * 1.4, py + 6 + hash2(x + i, y) * 8);
+      ctx.quadraticCurveTo(sx + sway, py + 24, sx + sway * 1.4, py + top);
       ctx.stroke();
-      ctx.fillStyle = '#5d8f2e';
+      ctx.fillStyle = leaf;
       ctx.beginPath();
       ctx.ellipse(sx + sway, py + 14, 7, 3.5, -0.7, 0, Math.PI * 2);
       ctx.fill();
       ctx.beginPath();
       ctx.ellipse(sx + sway, py + 22, 6, 3, 0.7, 0, Math.PI * 2);
       ctx.fill();
+    };
+    if (variant === 0) {
+      // Tall stand with a ripe cob peeking out of the middle stalk.
+      for (let i = 0; i < 3; i += 1) {
+        stalk(px + 9 + i * 15 + sway * (i % 2 === 0 ? 1 : -1) * 0.5, 4 + hash2(x + i, y) * 8, '#5d8f2e', i === 1 ? '#4d7a26' : '#3c6120');
+      }
+      ctx.fillStyle = '#ffd94d';
+      ctx.beginPath();
+      ctx.ellipse(px + 24 + sway, py + 26, 4.5, 8, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#3f7a24';
+      ctx.beginPath();
+      ctx.ellipse(px + 20 + sway, py + 30, 4, 2.5, -0.8, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (variant === 1) {
+      // Dense young stand: four shorter, brighter stalks.
+      for (let i = 0; i < 4; i += 1) {
+        stalk(px + 6 + i * 11, 12 + hash2(x, y + i) * 6, '#6fae3a', '#55852a');
+      }
+    } else {
+      // Dry patch: two bare stalks, fallen leaves, bare earth showing.
+      ctx.fillStyle = '#2a1f10';
+      ctx.fillRect(px + 4, py + 34, TILE - 8, 10);
+      for (let i = 0; i < 2; i += 1) {
+        stalk(px + 13 + i * 22, 10 + hash2(x + i, y) * 6, '#8a7a3a', '#6b5a22');
+      }
+      ctx.fillStyle = '#a8823a';
+      ctx.save();
+      ctx.translate(px + 24, py + 38);
+      ctx.rotate(h * 3);
+      ctx.fillRect(-6, -2, 12, 4);
+      ctx.restore();
+      ctx.fillStyle = '#c9a86a';
+      ctx.save();
+      ctx.translate(px + 12, py + 30);
+      ctx.rotate(h * 5);
+      ctx.fillRect(-4, -1.5, 8, 3);
+      ctx.restore();
     }
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.fillRect(px, py + TILE - 4, TILE, 4);
@@ -524,9 +570,15 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
+  // Reviser: the night was too heavy — at contact-sheet size the maze
+  // went nearly black and the turkey vanished into it. The player's
+  // light is wider now (PLAYER_LIGHT_RADIUS, 230 instead of a hardcoded
+  // 195), the dark overlay is lighter (0.46 instead of 0.52) and the
+  // vignette is gentler, so the frame stays a night scene but the maze,
+  // the corn and the turkey all stay readable when shrunk.
   function applyNightLight(world, time) {
     darkCtx.clearRect(0, 0, VIEW_W, VIEW_H);
-    darkCtx.fillStyle = 'rgba(5, 7, 22, 0.52)';
+    darkCtx.fillStyle = 'rgba(5, 7, 22, 0.46)';
     darkCtx.fillRect(0, HUD_H, VIEW_W, VIEW_H - HUD_H);
     darkCtx.globalCompositeOperation = 'destination-out';
     const hole = (x, y, r) => {
@@ -539,7 +591,7 @@ export function createRenderer(canvas) {
       darkCtx.arc(x, y, r, 0, Math.PI * 2);
       darkCtx.fill();
     };
-    hole(world.player.x, world.player.y, 195);
+    hole(world.player.x, world.player.y, PLAYER_LIGHT_RADIUS);
     hole(world.farmer.x, world.farmer.y, 95);
     for (const t of world.torches) hole(t.x, t.y - 10, 120);
     for (const o of world.ovens) hole(o.x, o.y, 80);
@@ -550,7 +602,7 @@ export function createRenderer(canvas) {
     // Vignette.
     const vg = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.32, VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.75);
     vg.addColorStop(0, 'rgba(0,0,0,0)');
-    vg.addColorStop(1, 'rgba(0,0,0,0.35)');
+    vg.addColorStop(1, 'rgba(0,0,0,0.28)');
     ctx.fillStyle = vg;
     ctx.fillRect(0, HUD_H, VIEW_W, VIEW_H - HUD_H);
   }
@@ -795,6 +847,17 @@ export function createRenderer(canvas) {
       }
     }
     drawGate(world, time);
+    // Reviser: a soft warm halo under the turkey, so the hero never
+    // sinks into the dark maze — the eye should find the turkey first,
+    // even on a shrunk contact sheet.
+    const halo = ctx.createRadialGradient(world.player.x, world.player.y, 4, world.player.x, world.player.y, 52);
+    halo.addColorStop(0, 'rgba(255, 214, 120, 0.30)');
+    halo.addColorStop(0.6, 'rgba(255, 190, 90, 0.12)');
+    halo.addColorStop(1, 'rgba(255, 190, 90, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(world.player.x, world.player.y, 52, 0, Math.PI * 2);
+    ctx.fill();
     // Actors, back to front by row.
     const actors = [
       { y: world.dog.y, draw: () => drawDog(world.dog, time) },

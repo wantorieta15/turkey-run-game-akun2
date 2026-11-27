@@ -45,9 +45,13 @@ bawah `game/`.
   dengan jalan pintas ekstra supaya kejar-kejaran tetap adil.
 - Musuh dengan AI sendiri: petani mencari jalan (BFS) dan memburu posisi
   terakhir yang ia lihat; anjing lebih cepat tapi berhenti mengendus
-  tiap beberapa detik; pisau ukir berpatroli di koridor lurus.
-- Malam hari dengan cahaya obor: kalkun membawa lingkaran cahaya hangat,
-  lentera petani dan mulut oven menyala menembus gelap.
+  tiap beberapa detik dan berlari di tengah koridor, bukan menempel
+  dinding; pisau ukir berpatroli di koridor lurus.
+- Malam hari dengan cahaya obor: kalkun membawa lingkaran cahaya hangat
+  selebar 230 px dengan halo lembut supaya tetap jadi titik fokus,
+  lentera petani dan mulut oven menyala menembus gelap; dinding jagung
+  punya tiga varian (tegak berbuah, rimbun muda, kering berdaun jatuh)
+  supaya labirin tidak terasa seperti wallpaper yang diulang.
 - Semua sprite digambar di canvas dengan kode (tanpa aset unduhan):
   kalkun dengan kipas bulu dan kaki yang melangkah, petani bertopi jerami,
   anjing dengan ekor bergoyang, oven bata, jagung, dan gerbang hutan.

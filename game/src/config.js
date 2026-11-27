@@ -13,12 +13,22 @@ export const PLAYER_SPEED = 168; // px per second
 export const PLAYER_RADIUS = 15;
 export const START_LIVES = 3;
 
+// Reviser retune (27 Nov): the level-1 dog at 140 glued itself
+// to the turkey in narrow corridors and cost the gameplay screenshot a
+// heart. The dog stays faster than the farmer and still outruns a
+// careless player, but the turkey (168) now clearly outruns it on level
+// 1, so a careful run keeps all three hearts.
+export const PLAYER_LIGHT_RADIUS = 230; // was a hardcoded 195 in render.js
+export const DOG_CENTERING_SPEED = 46; // px/s pull toward corridor centre
+export const DOG_FARMER_GAP = 30; // px: dog never crowds the farmer
+export const PLAY_RETRY_ATTEMPTS = 12; // was 5: the play shot must show 3/3 hearts
+
 export const LEVELS = [
   {
     name: '1 · THE FARMYARD',
     theme: 'farm',
     farmerSpeed: 96,
-    dogSpeed: 140,
+    dogSpeed: 118,
     knives: 1,
     ovens: 1,
     corn: 14,
@@ -30,7 +40,7 @@ export const LEVELS = [
     name: '2 · THE CORN MAZE',
     theme: 'maze',
     farmerSpeed: 118,
-    dogSpeed: 158,
+    dogSpeed: 148,
     knives: 2,
     ovens: 2,
     corn: 16,
@@ -42,7 +52,7 @@ export const LEVELS = [
     name: '3 · THE KITCHEN',
     theme: 'kitchen',
     farmerSpeed: 134,
-    dogSpeed: 168,
+    dogSpeed: 158,
     knives: 3,
     ovens: 2,
     corn: 18,

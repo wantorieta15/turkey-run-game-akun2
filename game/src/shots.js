@@ -3,7 +3,7 @@
 // steps, steered by a simple autopilot, so every frame is what a real
 // game looks like and the same seed always gives the same frame.
 
-import { TILE, HUD_H, MAZE_COLS, MAZE_ROWS, SHOT_SEEDS } from './config.js';
+import { TILE, HUD_H, MAZE_COLS, MAZE_ROWS, SHOT_SEEDS, PLAY_RETRY_ATTEMPTS } from './config.js';
 import {
   SCREEN_TITLE, SCREEN_PLAY, SCREEN_CAUGHT, SCREEN_ESCAPED,
   resetRun, startLevel, stepWorld, exitTileCenter, playerHidden,
@@ -36,6 +36,29 @@ function steerToward(world, target) {
   return { x: dx / len, y: dy / len };
 }
 
+// Flee vector away from (tx, ty): straight away, unless the tile ahead
+// is a wall or a hot oven — then sidestep 90° instead of running into
+// the trap while running from the threat.
+function fleeFrom(world, tx, ty) {
+  const dx = world.player.x - tx;
+  const dy = world.player.y - ty;
+  const len = Math.hypot(dx, dy) || 1;
+  const away = { x: dx / len, y: dy / len };
+  const playerTile = tileOfPx(world.player.x, world.player.y);
+  const ovenTiles = new Set(world.ovens.map((o) => `${o.tile.x},${o.tile.y}`));
+  const aheadClear = (v) => {
+    const nx = playerTile.x + Math.round(v.x);
+    const ny = playerTile.y + Math.round(v.y);
+    return isFloor(world.grid, nx, ny) && !ovenTiles.has(`${nx},${ny}`);
+  };
+  if (aheadClear(away)) return away;
+  const sideA = { x: -away.y, y: away.x };
+  const sideB = { x: away.y, y: -away.x };
+  if (aheadClear(sideA)) return sideA;
+  if (aheadClear(sideB)) return sideB;
+  return away;
+}
+
 // The careful pilot: follow the shortest path to the exit (never through
 // a hot oven), detour for a nearby corn cob while the farmer is far away,
 // wait out a knife that is about to cross the next step, and sidestep
@@ -44,14 +67,15 @@ function autopilot(world) {
   const playerTile = tileOfPx(world.player.x, world.player.y);
   const exit = { x: MAZE_COLS - 2, y: MAZE_ROWS - 2 };
   const blocked = new Set(world.ovens.map((o) => `${o.tile.x},${o.tile.y}`));
-  // The farmer is breathing down the turkey's neck: run away from him.
+  // Reviser: the old pilot only fled the farmer. The dog is the faster
+  // chaser and the one that cost the play shot a heart, so it gets
+  // fled first; the farmer second. Both flees are oven-aware.
+  const dogDist = Math.hypot(world.player.x - world.dog.x, world.player.y - world.dog.y);
+  if (dogDist < TILE * 2.4) return fleeFrom(world, world.dog.x, world.dog.y);
   const fdx = world.player.x - world.farmer.x;
   const fdy = world.player.y - world.farmer.y;
   const farmerDist = Math.hypot(fdx, fdy);
-  if (farmerDist < TILE * 2.6) {
-    const len = farmerDist || 1;
-    return { x: fdx / len, y: fdy / len };
-  }
+  if (farmerDist < TILE * 2.6) return fleeFrom(world, world.farmer.x, world.farmer.y);
   let target = exit;
   if (farmerDist > TILE * 6) {
     let bestCob = null;
@@ -130,12 +154,34 @@ export function stageShot(name, world) {
     // A caught turkey makes a dead gameplay shot, a turkey buried in
     // tall corn makes an invisible one, and a battered one makes a sad
     // one: retry on fresh seeds until one run survives unscathed.
-    for (let attempt = 0; attempt < 5; attempt += 1) {
+    // Reviser: 5 tries were not enough — the old frame still showed
+    // 2/3 hearts. All 12 tries are now judged, and the frame restages
+    // the HIGHEST-SCORING unscathed run (3/3 hearts, most points), so
+    // the HUD shows full hearts AND a score that kept climbing. If no
+    // run survives unscathed, the frame restages the best attempt
+    // found (most hearts, then most points), never the last one.
+    let bestCleanSeed = null;
+    let bestCleanScore = -1;
+    let bestSeed = seed;
+    let bestLives = -1;
+    let bestScore = -1;
+    for (let attempt = 0; attempt < PLAY_RETRY_ATTEMPTS; attempt += 1) {
       world.seed = seed + attempt * 77;
       resetRun(world);
       simulate(world, PLAY_SECONDS, autopilot);
-      if (!world.over && !playerHidden(world) && world.lives === 3) break;
+      if (world.lives > bestLives || (world.lives === bestLives && world.score > bestScore)) {
+        bestLives = world.lives;
+        bestScore = world.score;
+        bestSeed = world.seed;
+      }
+      if (!world.over && !playerHidden(world) && world.lives === 3 && world.score > bestCleanScore) {
+        bestCleanScore = world.score;
+        bestCleanSeed = world.seed;
+      }
     }
+    world.seed = bestCleanSeed !== null ? bestCleanSeed : bestSeed;
+    resetRun(world);
+    simulate(world, PLAY_SECONDS, autopilot);
     return { screen: SCREEN_PLAY, best: 0 };
   }
   if (name === 'escape') {

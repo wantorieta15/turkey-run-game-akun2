@@ -8,6 +8,7 @@ import {
   START_LIVES, LEVELS, CORN_SCORE, LEVEL_CLEAR_SCORE, TILE_SCORE,
   INVULN_SECONDS, FARMER_REPATH_SECONDS, DOG_SNIFF_EVERY_SECONDS,
   DOG_SNIFF_SECONDS, SPOT_RADIUS_TILES, HIDE_STALE_SECONDS,
+  DOG_CENTERING_SPEED, DOG_FARMER_GAP,
 } from './config.js';
 import { buildMaze, floorTiles, findPath, corridorRun, isFloor } from './maze.js';
 import { makeRandom, shuffleInPlace } from './random.js';
@@ -313,10 +314,47 @@ function updateDog(world, dt) {
     }
     return false;
   };
+  // Reviser: the old greedy chase scraped along the wall edge of narrow
+  // corridors, so the dog looked glued to the corn and cornered the
+  // turkey against it. Two fixes: (1) after every chase step, drift the
+  // dog back toward the centre line of its corridor on the axis it is
+  // NOT travelling, so it runs down the middle instead of hugging a
+  // wall; (2) never crowd the farmer — keep a gap so the two chasers
+  // read as two separate threats instead of one blob.
+  let travelAxis = 'x';
   if (Math.abs(dx) > Math.abs(dy)) {
     if (!tryMove(Math.sign(dx) * speed * dt, 0)) tryMove(0, Math.sign(dy) * speed * dt);
   } else {
+    travelAxis = 'y';
     if (!tryMove(0, Math.sign(dy) * speed * dt)) tryMove(Math.sign(dx) * speed * dt, 0);
+  }
+  const centreNudge = DOG_CENTERING_SPEED * dt;
+  if (travelAxis === 'x') {
+    const centreY = HUD_H + Math.floor((dog.y - HUD_H) / TILE) * TILE + TILE / 2;
+    const off = centreY - dog.y;
+    if (Math.abs(off) > 2) {
+      const ny = dog.y + Math.sign(off) * Math.min(Math.abs(off), centreNudge);
+      if (!solidAt(world, dog.x, ny, PLAYER_RADIUS - 2)) dog.y = ny;
+    }
+  } else {
+    const centreX = Math.floor(dog.x / TILE) * TILE + TILE / 2;
+    const off = centreX - dog.x;
+    if (Math.abs(off) > 2) {
+      const nx = dog.x + Math.sign(off) * Math.min(Math.abs(off), centreNudge);
+      if (!solidAt(world, nx, dog.y, PLAYER_RADIUS - 2)) dog.x = nx;
+    }
+  }
+  const fdx = dog.x - world.farmer.x;
+  const fdy = dog.y - world.farmer.y;
+  const farmerGap = Math.hypot(fdx, fdy);
+  if (farmerGap > 0 && farmerGap < DOG_FARMER_GAP) {
+    const push = (DOG_FARMER_GAP - farmerGap) * 0.5;
+    const nx = dog.x + (fdx / farmerGap) * push;
+    const ny = dog.y + (fdy / farmerGap) * push;
+    if (!solidAt(world, nx, ny, PLAYER_RADIUS - 2)) {
+      dog.x = nx;
+      dog.y = ny;
+    }
   }
   dog.tile = tileOf(dog.x, dog.y);
 }
